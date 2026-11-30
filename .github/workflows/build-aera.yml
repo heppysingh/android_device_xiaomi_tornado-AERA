@@ -55,44 +55,22 @@ jobs:
     - name: Set Swap Space
       uses: pierotofy/set-swap-space@master
       with:
-        swap-size-gb: 30
+        swap-size-gb: 10
 
-    - name: Tune memory, enable zram, and protect runner
+    - name: Enable zram
       run: |
-        sudo systemctl stop systemd-oomd.service systemd-oomd.socket 2>/dev/null || true
-        sudo sysctl -w vm.swappiness=60
-        for pid in $(pgrep -f 'Runner\.(Listener|Worker)' || true); do
-          echo -500 | sudo tee "/proc/$pid/oom_score_adj" >/dev/null 2>&1 || true
-        done
-        if ! sudo modprobe zram 2>/dev/null; then
-          sudo apt-get update -qq
-          sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
-          sudo modprobe zram 2>/dev/null || true
-        fi
-        if [ -e /sys/class/zram-control ] || [ -e /dev/zram0 ]; then
-          ZRAM_DEV=$(sudo zramctl --find --size 12G --algorithm zstd 2>/dev/null || sudo zramctl --find --size 12G 2>/dev/null || true)
-          if [ -n "$ZRAM_DEV" ]; then
-            sudo mkswap "$ZRAM_DEV"
-            sudo swapon -p 100 "$ZRAM_DEV"
-          fi
-        fi
+        sudo modprobe zram
+        ZRAM_DEV=$(sudo zramctl --find --size 12G --algorithm zstd)
+        sudo mkswap "$ZRAM_DEV"
+        sudo swapon -p 100 "$ZRAM_DEV"
         swapon --show
 
     - name: Initialize workspace
       run: |
         /tmp/send_msg.sh "🚀 *Starting AERA build* for \`${{ env.DEVICE_NAME }}\` (\`${{ env.DEVICE_TREE_BRANCH }}\`)\n🔗 [View Workflow Run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
-        ROOT_AVAIL=$(df -BG --output=avail . | tail -n 1 | tr -dc '0-9')
-        MNT_AVAIL=$(df -BG --output=avail /mnt 2>/dev/null | tail -n 1 | tr -dc '0-9' || echo 0)
-        if [ "${MNT_AVAIL:-0}" -gt "${ROOT_AVAIL:-0}" ]; then
-          sudo mkdir -p /mnt/workspace
-          sudo chown -R "$USER:$USER" /mnt/workspace
-          WORKSPACE_DIR="/mnt/workspace"
-        else
-          mkdir -p workspace
-          WORKSPACE_DIR="$(pwd)/workspace"
-        fi
-        echo "Selected workspace: $WORKSPACE_DIR (/ avail: ${ROOT_AVAIL}G, /mnt avail: ${MNT_AVAIL}G)"
-        echo "workspace-folder=$WORKSPACE_DIR" >> $GITHUB_OUTPUT
+        mkdir workspace
+        cd workspace
+        echo "workspace-folder=$(pwd)" >> $GITHUB_OUTPUT
       id: pwd
 
     - name: Install dependencies
