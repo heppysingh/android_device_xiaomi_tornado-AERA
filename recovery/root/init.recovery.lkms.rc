@@ -1,0 +1,23 @@
+on boot
+    exec u:r:recovery:s0 -- /system/bin/sh -c "mkdir -p /tmp && unzip -o /lkms.zip -d /tmp"
+# touch 
+    insmod /tmp/mtk-mbox.ko
+    insmod /tmp/mtk_rpmsg_mbox.ko
+    insmod /tmp/mtk_tinysys_ipi.ko
+    insmod /tmp/mtk-afe-external.ko
+    insmod /tmp/scp.ko
+    insmod /tmp/lct_tp.ko
+    insmod /tmp/xiaomi_tp.ko
+    insmod /tmp/nt36528a_spi.ko
+    insmod /tmp/td4160_spi.ko
+    insmod /tmp/focaltech_spi.ko
+# wlan
+    insmod /tmp/connadp.ko
+    insmod /tmp/connfem.ko
+    insmod /tmp/btif_drv.ko
+    insmod /tmp/wmt_drv.ko
+    insmod /tmp/wmt_chrdev_wifi.ko
+    insmod /tmp/cfg80211.ko
+    insmod /tmp/mddp.ko
+    insmod /tmp/wlan_drv_gen4m_6835.ko
+    

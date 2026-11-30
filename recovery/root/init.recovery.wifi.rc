@@ -1,4 +1,3 @@
-
 on init
     mkdir /mnt/vendor/nvdata 0771 root system
     mount ext4 /dev/block/by-name/nvdata /mnt/vendor/nvdata
