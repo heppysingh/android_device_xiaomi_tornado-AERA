@@ -55,14 +55,28 @@ jobs:
     - name: Set Swap Space
       uses: pierotofy/set-swap-space@master
       with:
-        swap-size-gb: 16
+        swap-size-gb: 30
 
-    - name: Tune memory and protect runner from OOM killer
+    - name: Tune memory, enable zram, and protect runner
       run: |
-        sudo sysctl -w vm.swappiness=10
+        sudo systemctl stop systemd-oomd.service systemd-oomd.socket 2>/dev/null || true
+        sudo sysctl -w vm.swappiness=60
         for pid in $(pgrep -f 'Runner\.(Listener|Worker)' || true); do
           echo -500 | sudo tee "/proc/$pid/oom_score_adj" >/dev/null 2>&1 || true
         done
+        if ! sudo modprobe zram 2>/dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
+          sudo modprobe zram 2>/dev/null || true
+        fi
+        if [ -e /sys/class/zram-control ] || [ -e /dev/zram0 ]; then
+          ZRAM_DEV=$(sudo zramctl --find --size 12G --algorithm zstd 2>/dev/null || sudo zramctl --find --size 12G 2>/dev/null || true)
+          if [ -n "$ZRAM_DEV" ]; then
+            sudo mkswap "$ZRAM_DEV"
+            sudo swapon -p 100 "$ZRAM_DEV"
+          fi
+        fi
+        swapon --show
 
     - name: Initialize workspace
       run: |
@@ -166,16 +180,37 @@ jobs:
         /tmp/send_msg.sh "⚙️ Starting build for \`${{ env.DEVICE_NAME }}\`..."
         cd ${{ steps.pwd.outputs.workspace-folder }}/${{ env.MANIFEST_BRANCH }}
 
+        python3 - <<'PYEOF'
+        path = "build/soong/ui/build/soong.go"
+        with open(path, "r") as f:
+            src = f.read()
+        target = "\tinvocationEnv := make(map[string]string)\n"
+        inject = (
+            '\tinvocationEnv := make(map[string]string)\n'
+            '\tfor _, k := range []string{"GOMEMLIMIT", "GOGC"} {\n'
+            '\t\tif v := os.Getenv(k); v != "" {\n'
+            '\t\t\tinvocationEnv[k] = v\n'
+            '\t\t}\n'
+            '\t}\n'
+        )
+        if 'invocationEnv[k] = v' not in src:
+            assert target in src, "invocationEnv target not found in soong.go"
+            with open(path, "w") as f:
+                f.write(src.replace(target, inject, 1))
+            print("Patched build/soong/ui/build/soong.go to forward GOMEMLIMIT and GOGC")
+        PYEOF
+
         set +e
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
         export _JAVA_OPTIONS="-Xmx4g"
-        export GOMEMLIMIT="8GiB"
+        export GOMEMLIMIT="12GiB"
+        export GOGC="40"
         set -e
 
         lunch ${{ env.MAKEFILE_NAME }}
 
-        JOBS=$(( $(nproc --all) > 2 ? $(nproc --all) / 2 : 1 ))
+        JOBS=$(( $(nproc --all) > 2 ? $(nproc --all) - 1 : 1 ))
         echo "Building with -j${JOBS}"
 
         set +e
