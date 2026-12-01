@@ -4,6 +4,7 @@
 LOGFILE="/tmp/vendor_dlkm_modules.log"
 MOUNT_POINT="/vendor_dlkm"
 MOD_LIST="/system/etc/vendor_dlkm.modules"
+DEP_TMP_DIR="/tmp/dlkm_mod"
 MOUNTED_BY_US=0
 
 log_msg() {
@@ -12,8 +13,10 @@ log_msg() {
 }
 
 exec > "$LOGFILE" 2>&1
+chmod 0644 "$LOGFILE" 2>/dev/null || true
 
 cleanup() {
+    rm -rf "$DEP_TMP_DIR" 2>/dev/null || true
     if [ "$MOUNTED_BY_US" -eq 1 ]; then
         sync
         if umount "$MOUNT_POINT" 2>/dev/null; then
@@ -132,6 +135,23 @@ fi
 
 log_msg "Using module directory: $MOD_DIR"
 
+# Rewrite hardcoded /vendor/lib/modules/ or /lib/modules/ paths in modules.dep
+# so Android modprobe resolves files directly inside $MOD_DIR without needing /vendor/lib/modules
+PROBE_DIR="$MOD_DIR"
+if [ -f "${MOD_DIR}/modules.dep" ]; then
+    if grep -qE '(^|[[:space:]:])(/vendor)?/lib/modules/' "${MOD_DIR}/modules.dep"; then
+        rm -rf "$DEP_TMP_DIR"
+        mkdir -p "$DEP_TMP_DIR"
+        sed -e "s|/vendor/lib/modules/|${MOD_DIR}/|g" \
+            -e "s|^/lib/modules/|${MOD_DIR}/|g" \
+            -e "s| /lib/modules/| ${MOD_DIR}/|g" \
+            -e "s|:/lib/modules/|:${MOD_DIR}/|g" \
+            "${MOD_DIR}/modules.dep" > "${DEP_TMP_DIR}/modules.dep"
+        PROBE_DIR="$DEP_TMP_DIR"
+        log_msg "Rewrote modules.dep paths into $DEP_TMP_DIR"
+    fi
+fi
+
 # Ensure ramdisk prerequisites are loaded before vendor_dlkm thermal/touch modules
 for dep in scp lct_tp xiaomi_tp; do
     if [ -f "/lib/modules/${dep}.ko" ] && ! grep -q "^${dep} " /proc/modules; then
@@ -155,8 +175,8 @@ while IFS= read -r line || [ -n "$line" ]; do
         continue
     fi
 
-    if [ -f "${MOD_DIR}/modules.dep" ]; then
-        if /system/bin/modprobe -d "$MOD_DIR" "$mod_name"; then
+    if [ -f "${PROBE_DIR}/modules.dep" ]; then
+        if /system/bin/modprobe -d "$PROBE_DIR" "$mod_name"; then
             log_msg "Loaded: $mod_name"
         else
             log_msg "WARN: modprobe failed for $mod_name"
