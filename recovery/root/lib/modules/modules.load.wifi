@@ -1,7 +1,0 @@
-/lib/modules/connadp.ko
-/lib/modules/connfem.ko
-/lib/modules/btif_drv.ko
-/lib/modules/wmt_drv.ko
-/lib/modules/wmt_chrdev_wifi.ko
-/lib/modules/mddp.ko
-/lib/modules/wlan_drv_gen4m_6835.ko
