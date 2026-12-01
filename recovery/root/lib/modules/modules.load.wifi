@@ -1,3 +1,8 @@
+/lib/modules/rps_perf.ko
+/lib/modules/ccmni.ko
+/lib/modules/ccci_util_lib.ko
+/lib/modules/ccci_auxadc.ko
+/lib/modules/ccci_md_all.ko
 /lib/modules/connadp.ko
 /lib/modules/connfem.ko
 /lib/modules/btif_drv.ko
