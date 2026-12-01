@@ -92,14 +92,6 @@ on boot
     write /dev/kmsg "TWRP_INIT: on boot completed"
 
 
-service load-wifi-modules /system/bin/modprobe --all=/lib/modules/modules.load.wifi --dirname=/lib/modules
-    class core
-    user root
-    group root
-    oneshot
-    seclabel u:r:recovery:s0
-
-
 service touchfeature-hal-1-0 /vendor/bin/hw/vendor.xiaomi.hardware.touchfeature@1.0-service
     class main
     user root
