@@ -6,7 +6,6 @@ on init
     mkdir /mnt 0755 root root
     mkdir /mnt/vendor 0755 root root
     mkdir /mnt/vendor/persist 0700 root root
-    mkdir /vendor_dlkm 0755 root root
     mount ext4 /dev/block/by-name/persist /mnt/vendor/persist
     symlink /mnt/vendor/persist /persist
     mkdir /persist/OFRP
@@ -87,7 +86,6 @@ on boot
 
     # Load Touch modules via isolated service after core modules are stable
     start load-touch-modules
-    start load-vendor-dlkm-modules
     start health-hal-2-1
     start vendor.vibrator-default
     setprop sys.usb.config adb
@@ -106,14 +104,6 @@ service load-touch-modules /system/bin/modprobe --all=/lib/modules/modules.load.
     class core
     user root
     group root
-    oneshot
-    seclabel u:r:recovery:s0
-
-service load-vendor-dlkm-modules /system/bin/sh /system/bin/load_vendor_dlkm_modules.sh
-    class core
-    user root
-    group root
-    disabled
     oneshot
     seclabel u:r:recovery:s0
     

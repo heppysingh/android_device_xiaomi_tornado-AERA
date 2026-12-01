@@ -1,3 +1,6 @@
+on boot
+    start load-wifi-modules
+
 on init
     mkdir /mnt/vendor/nvdata 0771 root system
     mount ext4 /dev/block/by-name/nvdata /mnt/vendor/nvdata
@@ -7,6 +10,16 @@ on init
     chmod 0755 /vendor/bin/wmt_launcher
     chmod 0755 /vendor/bin/wlan_assistant
 
+
+
+service load-wifi-modules /system/bin/modprobe --all=/lib/modules/modules.load.wifi --dirname=/lib/modules
+    class core
+    user root
+    group root
+    oneshot
+    seclabel u:r:recovery:s0
+
+   
 service wpa_supplicant /system/bin/wpa_supplicant \
     -Dnl80211 -iwlan0 -c/tmp/recovery/wpa_supplicant.conf \
     -O/tmp/recovery/sockets
@@ -69,6 +82,6 @@ on property:sys.aera.wlan.up=1
 on property:vendor.connsys.driver.ready=yes
     start wlan_assistant
 
-on property:vendor.dlkm.modules.loaded=1 && property:twrp.vintf.ready=1
+on property:hwservicemanager.ready=true && property:twrp.vintf.ready=1
     start wmt_loader
     start wmt_launcher
