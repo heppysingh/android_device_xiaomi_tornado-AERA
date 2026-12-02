@@ -59,6 +59,15 @@ if [ -f /vendor/build.prop ]; then
 else
     log_msg "Warning: /vendor/build.prop not found after wait. Using ramdisk defaults."
 fi
+resetprop ro.build.version.release "99"
+resetprop ro.build.version.release_or_codename "99"
+resetprop ro.vendor.build.version.release "99"
+resetprop ro.system.build.version.release "99"
+resetprop ro.odm.build.version.release "99"
+resetprop ro.product.build.version.release "99"
+resetprop ro.system_ext.build.version.release "99"
+resetprop ro.build.version.security_patch "2099-12-31"
+resetprop ro.vendor.build.security_patch "2099-12-31"
 
 # Ensure device identity properties match tornado
 resetprop ro.product.name "tornado"
