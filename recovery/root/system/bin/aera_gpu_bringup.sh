@@ -158,7 +158,8 @@ if ensure_mapped "vendor_dlkm" && mount_ro "$MAPPED_DEV" "$DLKM_MNT"; then
         PROBE_DIR="$DEP_TMP_DIR"
     fi
 
-    GPU_MODULES="gpueb mtk_gpu_hal mtk_gpufreq_wrapper mtk_gpufreq_mt6835 mtk_gpu_qos ged mali_mgm_mt6835 mali_prot_alloc_mt6835 mali_kbase_mt6835"
+    # mcupm + fhctl are required fw_devlink suppliers for /soc/gpufreq -> /soc/ged -> /soc/mali@13000000
+    GPU_MODULES="gpueb mcupm fhctl mtk_gpu_hal mtk_gpufreq_wrapper mtk_gpufreq_mt6835 mtk_gpu_qos ged mali_mgm_mt6835 mali_prot_alloc_mt6835 mali_kbase_mt6835"
     for mod in $GPU_MODULES; do
         mod_norm=$(printf '%s' "$mod" | tr '-' '_')
         if grep -q "^${mod_norm} " /proc/modules 2>/dev/null; then
@@ -191,13 +192,15 @@ fi
 
 # Wait briefly for /dev/mali0 and ensure device permissions
 w=0
-while [ ! -c /dev/mali0 ] && [ $w -lt 2 ]; do
+while [ ! -c /dev/mali0 ] && [ $w -lt 4 ]; do
     sleep 1
     w=$((w + 1))
 done
 
 if [ ! -c /dev/mali0 ]; then
     log_msg "WARN: /dev/mali0 not present; keeping software renderer fallback"
+    ls -la /dev/mali* /sys/bus/platform/drivers/*mali* /sys/bus/platform/drivers/*gpufreq* /sys/bus/platform/drivers/*ged* 2>&1 || true
+    cat /sys/kernel/debug/devices_deferred 2>&1 || true
     exit 0
 fi
 
