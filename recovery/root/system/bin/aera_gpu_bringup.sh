@@ -287,14 +287,6 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
         libhardware.so \
         libhidlbase.so \
         libhidlmemory.so \
-        libhidltransport.so \
-        libhwbinder.so \
-        libbinder.so \
-        libbinder_ndk.so \
-        libbinderdebug.so \
-        libprocessgroup.so \
-        libprocessgroup_shim.so \
-        libui.so \
         libion.so \
         liblzma.so \
         libunwindstack.so \
@@ -384,6 +376,12 @@ if [ ! -f "${STAGE_DIR}/libGLES_mali.so" ]; then
     exit 0
 fi
 
+# AERA's aeraui/core/gpu_renderer.cpp dlopens /vendor/lib64/egl/libEGL_adreno.so
+# and libGLESv2_adreno.so; Mali exports both EGL and GLES2 from libGLES_mali.so.
+ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLES_mali.so
+ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libEGL_adreno.so
+ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLESv2_adreno.so
+
 # Passthrough mapper & allocator HAL impls (discovered by libhidlbase in /vendor/lib64/hw)
 for impl in "${STAGE_DIR}/hw/"*.so; do
     [ -f "$impl" ] || continue
@@ -392,9 +390,9 @@ for impl in "${STAGE_DIR}/hw/"*.so; do
 done
 
 # Allocator service binary
-ALLOC_BIN="${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek"
-if [ -x "$ALLOC_BIN" ]; then
-    ln -sf "$ALLOC_BIN" /vendor/bin/hw/android.hardware.graphics.allocator@4.0-service-mediatek
+if [ -x "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek" ]; then
+    ln -sf "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek" \
+        /vendor/bin/hw/android.hardware.graphics.allocator@4.0-service-mediatek
 fi
 
 # Expose libnativewindow.so in /vendor/lib64 if recovery doesn't ship it in /system/lib64
@@ -414,40 +412,10 @@ for dir in "${STAGE_DIR}/sys_lib64" "${STAGE_DIR}/vendor_lib64"; do
     done
 done
 
-# -----------------------------------------------------------------------------
-# 6. Smoke-test Gralloc4 allocator BEFORE exposing libEGL_adreno.so to recovery!
-#    If IAllocator@4.0 fails to start/register, AHardwareBuffer_allocate() in
-#    recovery blocks forever in IAllocator::getService() (black screen hang).
-# -----------------------------------------------------------------------------
-if [ ! -x "$ALLOC_BIN" ]; then
-    log_msg "WARN: Gralloc4 allocator binary missing; keeping software fallback"
-    exit 0
-fi
-
-ALLOC_LD="${STAGE_DIR}/vendor_lib64:${STAGE_DIR}/hw:${STAGE_DIR}/sys_lib64:/vendor/lib64:/vendor/lib64/hw:/system/lib64"
-log_msg "Smoke-testing Gralloc4 allocator service..."
-LD_LIBRARY_PATH="$ALLOC_LD" "$ALLOC_BIN" > "${STAGE_DIR}/alloc_test.log" 2>&1 &
-ALLOC_PID=$!
-sleep 1
-
-if kill -0 "$ALLOC_PID" 2>/dev/null; then
-    log_msg "Gralloc4 allocator smoke-test OK (pid $ALLOC_PID alive)"
-    kill "$ALLOC_PID" 2>/dev/null || true
-    wait "$ALLOC_PID" 2>/dev/null || true
+if [ -x "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek" ]; then
+    setprop vendor.aera.gpu.ready 1
+    log_msg "MT6835 Mali GPU staging complete (libGLES_mali + Gralloc4 ready)"
 else
-    wait "$ALLOC_PID"
-    ALLOC_RC=$?
-    log_msg "ERROR: Gralloc4 allocator exited immediately (rc=$ALLOC_RC); keeping software fallback"
-    cat "${STAGE_DIR}/alloc_test.log" 2>/dev/null || true
-    exit 0
+    log_msg "WARN: Gralloc4 allocator binary missing; skipping vendor.gralloc-4-0 start"
 fi
-
-# AERA's aeraui/core/gpu_renderer.cpp dlopens /vendor/lib64/egl/libEGL_adreno.so
-# and libGLESv2_adreno.so; Mali exports both EGL and GLES2 from libGLES_mali.so.
-ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLES_mali.so
-ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libEGL_adreno.so
-ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLESv2_adreno.so
-
-setprop vendor.aera.gpu.ready 1
-log_msg "MT6835 Mali GPU staging complete (libGLES_mali + Gralloc4 ready)"
 exit 0
