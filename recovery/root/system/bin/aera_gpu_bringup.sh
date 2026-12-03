@@ -217,11 +217,24 @@ mkdir -p "${STAGE_DIR}/bin" "${STAGE_DIR}/hw" "${STAGE_DIR}/vendor_lib64" "${STA
 mkdir -p /vendor/lib64/egl /vendor/lib64/hw /vendor/bin/hw /vendor/etc/gralloc /data/vendor/gpu
 chmod 0770 /data/vendor/gpu 2>/dev/null || true
 
+resolve_vendor_path() {
+    p="$1"
+    if [ -L "$p" ]; then
+        target=$(readlink "$p" 2>/dev/null)
+        case "$target" in
+            /vendor/*) p="${VND_MNT}${target#/vendor}" ;;
+            /*)        p="$target" ;;
+            *)         p="$(dirname "$p")/$target" ;;
+        esac
+    fi
+    [ -f "$p" ] && echo "$p"
+}
+
 copy_vendor_lib() {
     src="$1"
-    [ -e "$src" ] || return 0
     base=$(basename "$src")
-    cp -L "$src" "${STAGE_DIR}/vendor_lib64/${base}" 2>/dev/null || true
+    real=$(resolve_vendor_path "$src")
+    [ -n "$real" ] && cp "$real" "${STAGE_DIR}/vendor_lib64/${base}" 2>/dev/null || true
 }
 
 if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
@@ -229,18 +242,18 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
     VND_MOUNTED=1
     log_msg "Mounted $VND_DEV at $VND_MNT"
 
-    # Mali unified EGL + GLESv2 driver
-    if [ -e "${VND_MNT}/lib64/egl/mt6835/libGLES_mali.so" ]; then
-        cp -L "${VND_MNT}/lib64/egl/mt6835/libGLES_mali.so" "${STAGE_DIR}/libGLES_mali.so"
-    elif [ -e "${VND_MNT}/lib64/egl/libGLES_mali.so" ]; then
-        cp -L "${VND_MNT}/lib64/egl/libGLES_mali.so" "${STAGE_DIR}/libGLES_mali.so"
-    fi
+    # Mali unified EGL + GLESv2 driver (resolve /vendor absolute symlinks)
+    MALI_SRC=$(resolve_vendor_path "${VND_MNT}/lib64/egl/libGLES_mali.so")
+    [ -z "$MALI_SRC" ] && MALI_SRC=$(resolve_vendor_path "${VND_MNT}/lib64/egl/mt6835/libGLES_mali.so")
+    [ -n "$MALI_SRC" ] && cp "$MALI_SRC" "${STAGE_DIR}/libGLES_mali.so"
 
-    # Gralloc4 allocator daemon
-    if [ -e "${VND_MNT}/bin/hw/android.hardware.graphics.allocator@4.0-service-mediatek" ]; then
-        cp -L "${VND_MNT}/bin/hw/android.hardware.graphics.allocator@4.0-service-mediatek" \
-            "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek"
+    # Gralloc4 allocator daemon (on MT6835 this is an absolute symlink -> /vendor/bin/hw/mt6835/*.mt6835)
+    ALLOC_SRC=$(resolve_vendor_path "${VND_MNT}/bin/hw/android.hardware.graphics.allocator@4.0-service-mediatek")
+    [ -z "$ALLOC_SRC" ] && ALLOC_SRC=$(resolve_vendor_path "${VND_MNT}/bin/hw/mt6835/android.hardware.graphics.allocator@4.0-service-mediatek.mt6835")
+    if [ -n "$ALLOC_SRC" ]; then
+        cp "$ALLOC_SRC" "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek"
         chmod 0755 "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek"
+        log_msg "Staged Gralloc4 allocator from $ALLOC_SRC"
     fi
 
     # Gralloc4 allocator & mapper HAL implementations
@@ -248,11 +261,9 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
         android.hardware.graphics.allocator@4.0-impl-mediatek.so \
         android.hardware.graphics.mapper@4.0-impl-mediatek.so \
         gralloc.common.so; do
-        if [ -e "${VND_MNT}/lib64/hw/mt6835/${impl}" ]; then
-            cp -L "${VND_MNT}/lib64/hw/mt6835/${impl}" "${STAGE_DIR}/hw/${impl}"
-        elif [ -e "${VND_MNT}/lib64/hw/${impl}" ]; then
-            cp -L "${VND_MNT}/lib64/hw/${impl}" "${STAGE_DIR}/hw/${impl}"
-        fi
+        IMPL_SRC=$(resolve_vendor_path "${VND_MNT}/lib64/hw/${impl}")
+        [ -z "$IMPL_SRC" ] && IMPL_SRC=$(resolve_vendor_path "${VND_MNT}/lib64/hw/mt6835/${impl}")
+        [ -n "$IMPL_SRC" ] && cp "$IMPL_SRC" "${STAGE_DIR}/hw/${impl}"
     done
 
     # Mali & Gralloc config files
@@ -287,6 +298,14 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
         libhardware.so \
         libhidlbase.so \
         libhidlmemory.so \
+        libhidltransport.so \
+        libhwbinder.so \
+        libbinder.so \
+        libbinder_ndk.so \
+        libbinderdebug.so \
+        libprocessgroup.so \
+        libprocessgroup_shim.so \
+        libui.so \
         libion.so \
         liblzma.so \
         libunwindstack.so \
@@ -296,9 +315,9 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
         libcutils.so \
         libutils.so \
         libz.so; do
-        if [ -e "${VND_MNT}/lib64/${lib}" ]; then
+        if [ -L "${VND_MNT}/lib64/${lib}" ] || [ -f "${VND_MNT}/lib64/${lib}" ]; then
             copy_vendor_lib "${VND_MNT}/lib64/${lib}"
-        elif [ -e "${VND_MNT}/lib64/mt6835/${lib}" ]; then
+        elif [ -L "${VND_MNT}/lib64/mt6835/${lib}" ] || [ -f "${VND_MNT}/lib64/mt6835/${lib}" ]; then
             copy_vendor_lib "${VND_MNT}/lib64/mt6835/${lib}"
         fi
     done
@@ -316,7 +335,9 @@ if ensure_mapped "vendor" && mount_ro "$MAPPED_DEV" "$VND_MNT"; then
         "${VND_MNT}/lib64/vendor.mediatek.hardware.mms@"*.so \
         "${VND_MNT}/lib64/vendor.mediatek.hardware.pq@"*.so \
         "${VND_MNT}/lib64/vendor.mediatek.hardware.pq_aidl-"*.so; do
-        [ -e "$pattern" ] && copy_vendor_lib "$pattern"
+        if [ -L "$pattern" ] || [ -f "$pattern" ]; then
+            copy_vendor_lib "$pattern"
+        fi
     done
 
     unmount_safe "$VND_MNT"
@@ -376,12 +397,6 @@ if [ ! -f "${STAGE_DIR}/libGLES_mali.so" ]; then
     exit 0
 fi
 
-# AERA's aeraui/core/gpu_renderer.cpp dlopens /vendor/lib64/egl/libEGL_adreno.so
-# and libGLESv2_adreno.so; Mali exports both EGL and GLES2 from libGLES_mali.so.
-ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLES_mali.so
-ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libEGL_adreno.so
-ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLESv2_adreno.so
-
 # Passthrough mapper & allocator HAL impls (discovered by libhidlbase in /vendor/lib64/hw)
 for impl in "${STAGE_DIR}/hw/"*.so; do
     [ -f "$impl" ] || continue
@@ -390,9 +405,9 @@ for impl in "${STAGE_DIR}/hw/"*.so; do
 done
 
 # Allocator service binary
-if [ -x "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek" ]; then
-    ln -sf "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek" \
-        /vendor/bin/hw/android.hardware.graphics.allocator@4.0-service-mediatek
+ALLOC_BIN="${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek"
+if [ -x "$ALLOC_BIN" ]; then
+    ln -sf "$ALLOC_BIN" /vendor/bin/hw/android.hardware.graphics.allocator@4.0-service-mediatek
 fi
 
 # Expose libnativewindow.so in /vendor/lib64 if recovery doesn't ship it in /system/lib64
@@ -412,10 +427,35 @@ for dir in "${STAGE_DIR}/sys_lib64" "${STAGE_DIR}/vendor_lib64"; do
     done
 done
 
-if [ -x "${STAGE_DIR}/bin/android.hardware.graphics.allocator@4.0-service-mediatek" ]; then
-    setprop vendor.aera.gpu.ready 1
-    log_msg "MT6835 Mali GPU staging complete (libGLES_mali + Gralloc4 ready)"
-else
-    log_msg "WARN: Gralloc4 allocator binary missing; skipping vendor.gralloc-4-0 start"
+# Only expose libEGL_adreno.so if Gralloc4 allocator is present AND stays alive.
+# Otherwise AHardwareBuffer_allocate() blocks forever in IAllocator::getService().
+if [ ! -x "$ALLOC_BIN" ]; then
+    log_msg "WARN: Gralloc4 allocator binary missing; skipping EGL symlinks (software fallback)"
+    exit 0
 fi
+
+ALLOC_LD="${STAGE_DIR}/vendor_lib64:${STAGE_DIR}/hw:${STAGE_DIR}/sys_lib64:/vendor/lib64:/vendor/lib64/hw:/system/lib64"
+LD_LIBRARY_PATH="$ALLOC_LD" "$ALLOC_BIN" > "${STAGE_DIR}/alloc_test.log" 2>&1 &
+ALLOC_PID=$!
+sleep 1
+if kill -0 "$ALLOC_PID" 2>/dev/null; then
+    log_msg "Gralloc4 allocator smoke-test OK"
+    kill "$ALLOC_PID" 2>/dev/null || true
+    wait "$ALLOC_PID" 2>/dev/null || true
+else
+    wait "$ALLOC_PID"
+    ALLOC_RC=$?
+    log_msg "ERROR: Gralloc4 allocator exited (rc=$ALLOC_RC); keeping software fallback"
+    cat "${STAGE_DIR}/alloc_test.log" 2>/dev/null || true
+    exit 0
+fi
+
+# AERA's aeraui/core/gpu_renderer.cpp dlopens /vendor/lib64/egl/libEGL_adreno.so
+# and libGLESv2_adreno.so; Mali exports both EGL and GLES2 from libGLES_mali.so.
+ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLES_mali.so
+ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libEGL_adreno.so
+ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLESv2_adreno.so
+
+setprop vendor.aera.gpu.ready 1
+log_msg "MT6835 Mali GPU staging complete (libGLES_mali + Gralloc4 ready)"
 exit 0
