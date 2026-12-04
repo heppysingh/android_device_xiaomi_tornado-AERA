@@ -369,7 +369,8 @@ if ensure_mapped "system" && mount_ro "$MAPPED_DEV" "$SYS_MNT"; then
             libsync.so \
             libgralloctypes.so \
             libvndksupport.so \
-            libapexsupport.so; do
+            libapexsupport.so \
+            libaconfig_storage_read_api_cc.so; do
             [ -e "${SYS_LIB}/${lib}" ] && cp -L "${SYS_LIB}/${lib}" "${STAGE_DIR}/sys_lib64/${lib}" 2>/dev/null || true
         done
         for pattern in \
@@ -415,17 +416,25 @@ if [ ! -e /system/lib64/libnativewindow.so ] && [ -f "${STAGE_DIR}/sys_lib64/lib
     ln -sf "${STAGE_DIR}/sys_lib64/libnativewindow.so" /vendor/lib64/libnativewindow.so
 fi
 
-# Symlink staged client & vendor dependencies into /vendor/lib64 ONLY when they
-# do not already exist in /system/lib64 or /vendor/lib64 (avoids ABI shadowing)
-for dir in "${STAGE_DIR}/sys_lib64" "${STAGE_DIR}/vendor_lib64"; do
+# Symlink staged vendor & client dependencies into /vendor/lib64 ONLY when they
+# do not already exist in /system/lib64 or /vendor/lib64 (avoids ABI shadowing
+# recovery's own libc++-matched AOSP graphics/dmabuf libs in /system/lib64).
+for dir in "${STAGE_DIR}/vendor_lib64" "${STAGE_DIR}/sys_lib64"; do
     for f in "${dir}/"*.so; do
         [ -f "$f" ] || continue
         base=$(basename "$f")
+        # Never expose ROM-only aconfig runtime into recovery's /vendor/lib64;
+        # vendor.gralloc-4-0 still resolves it via STAGE_DIR/sys_lib64 in ALLOC_LD.
+        [ "$base" = "libaconfig_storage_read_api_cc.so" ] && continue
         if [ ! -e "/system/lib64/${base}" ] && [ ! -e "/vendor/lib64/${base}" ]; then
             ln -sf "$f" "/vendor/lib64/${base}"
         fi
     done
 done
+
+if [ -e /system/lib64/libdmabufheap.so ] && [ -e /system/lib64/libnativewindow.so ] && [ -e /system/lib64/libui.so ]; then
+    log_msg "Using recovery-built /system/lib64 graphics/dmabuf runtime (ROM libc++ isolated)"
+fi
 
 # Only expose libEGL_adreno.so if Gralloc4 allocator is present AND stays alive.
 # Otherwise AHardwareBuffer_allocate() blocks forever in IAllocator::getService().

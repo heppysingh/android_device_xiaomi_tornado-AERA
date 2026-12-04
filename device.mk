@@ -78,13 +78,8 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     mtk_plpath_utils.recovery
 
-# Additional binaries & libraries needed for recovery
-TARGET_RECOVERY_DEVICE_MODULES += \
-    libion 
-
-TW_RECOVERY_ADDITIONAL_RELINK_LIBRARY_FILES += \
-    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.vibrator-V1-ndk_platform.so \
-    $(TARGET_OUT_SHARED_LIBRARIES)/libion.so
+# Recovery relinked modules/libraries are declared in BoardConfig.mk
+# (product makefiles do not export TARGET_RECOVERY_DEVICE_MODULES / TW_* vars).
 
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/prebuilt/kernel:kernel
