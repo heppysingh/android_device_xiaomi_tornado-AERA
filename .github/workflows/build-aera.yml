@@ -23,7 +23,7 @@ jobs:
       SYNC_URL: https://github.com/AERA-Recovery/android_manifest.git
       MANIFEST_BRANCH: "aera-16.0"
       DEVICE_TREE_URL: https://github.com/heppysingh/android_device_xiaomi_tornado-AERA
-      DEVICE_TREE_BRANCH: "aera-16.0"
+      DEVICE_TREE_BRANCH: ${{ github.ref_name }}
       DEVICE_PATH: device/xiaomi/tornado
       DEVICE_NAME: tornado
       MAKEFILE_NAME: aera_tornado-bp2a-eng
@@ -176,6 +176,51 @@ jobs:
             with open(path, "w") as f:
                 f.write(src.replace(target, inject, 1))
             print("Patched build/soong/ui/build/soong.go to forward GOMEMLIMIT and GOGC")
+
+        gpu_path = "bootable/recovery/aeraui/core/gpu_renderer.cpp"
+        with open(gpu_path, "r") as f:
+            gpu_src = f.read()
+        gpu_target = (
+            '    GRDrmBufferInfo info{};\n'
+            '    info.dma_buf_fd = handle->data[0];\n'
+            '    info.width = static_cast<int>(actual.width);\n'
+            '    info.height = static_cast<int>(actual.height);\n'
+            '    info.pitch = static_cast<int>(actual.stride * 4U);\n'
+            '    info.drm_format = kDrmFormatAbgr8888;\n'
+            '    if (import_scanout(&info, &scanouts_[i]) != 0) {\n'
+            '      __android_log_print(ANDROID_LOG_WARN, kLogTag,\n'
+            '                          "DRM rejected native scanout %u (%ux%u stride %u)",\n'
+            '                          i, actual.width, actual.height, actual.stride);\n'
+            '      Shutdown();\n'
+            '      return false;\n'
+            '    }\n'
+        )
+        gpu_inject = (
+            '    GRDrmBufferInfo info{};\n'
+            '    info.width = static_cast<int>(actual.width);\n'
+            '    info.height = static_cast<int>(actual.height);\n'
+            '    info.pitch = static_cast<int>(actual.stride * 4U);\n'
+            '    info.drm_format = kDrmFormatAbgr8888;\n'
+            '    int import_rc = -1;\n'
+            '    for (int fd_index = 0; fd_index < handle->numFds; ++fd_index) {\n'
+            '      info.dma_buf_fd = handle->data[fd_index];\n'
+            '      import_rc = import_scanout(&info, &scanouts_[i]);\n'
+            '      if (import_rc == 0) break;\n'
+            '    }\n'
+            '    if (import_rc != 0) {\n'
+            '      __android_log_print(ANDROID_LOG_WARN, kLogTag,\n'
+            '                          "DRM rejected native scanout %u (%ux%u stride %u, fds %d, rc %d)",\n'
+            '                          i, actual.width, actual.height, actual.stride,\n'
+            '                          handle->numFds, import_rc);\n'
+            '      Shutdown();\n'
+            '      return false;\n'
+            '    }\n'
+        )
+        if 'fd_index < handle->numFds' not in gpu_src:
+            assert gpu_target in gpu_src, "import_scanout block not found in gpu_renderer.cpp"
+            with open(gpu_path, "w") as f:
+                f.write(gpu_src.replace(gpu_target, gpu_inject, 1))
+            print("Patched bootable/recovery/aeraui/core/gpu_renderer.cpp for multi-fd Gralloc4 dma-buf import")
         PYEOF
 
         set +e

@@ -22,3 +22,16 @@ wmt_drv.ko
 wmt_chrdev_wifi.ko
 mddp.ko
 wlan_drv_gen4m_6835.ko
+
+# GPU (Arm Mali-G57 / MT6835 — preloaded early by aera_gpu_bringup.sh; kept here as fallback)
+gpueb.ko
+mcupm.ko
+fhctl.ko
+mtk_gpu_hal.ko
+mtk_gpufreq_wrapper.ko
+mtk_gpufreq_mt6835.ko
+mtk_gpu_qos.ko
+ged.ko
+mali_mgm_mt6835.ko
+mali_prot_alloc_mt6835.ko
+mali_kbase_mt6835.ko
