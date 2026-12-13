@@ -2,8 +2,6 @@
 # Loaded by /system/bin/load_vendor_dlkm_modules.sh (mount -> modprobe -> unmount)
 
 # Fallback touch drivers (nt36528a_spi.ko is preloaded from ramdisk)
-td4160_spi.ko
-focaltech_spi.ko
 
 # Thermal
 thermal_interface.ko
