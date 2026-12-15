@@ -280,7 +280,7 @@ jobs:
           echo "Build exited with code $BUILD_STATUS"
           echo "Recent OOM/kernel kill messages (if any):"
           sudo dmesg -T | grep -iE 'oom|killed process|out of memory' | tail -n 20 || true
-          /tmp/send_msg.sh "❌ Build failed (exit code \`${BUILD_STATUS}\`) for \`${{ env.DEVICE_NAME }}\` (\`${{ env.DEVICE_TREE_BRANCH }}\`)\n🔗 [View Workflow Run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+
           exit "$BUILD_STATUS"
         fi
       working-directory: ${{ steps.pwd.outputs.workspace-folder }}
