@@ -85,19 +85,19 @@ jobs:
       # ---------------------------------------------------------
       # UPTERM SSH SESSION
       # ---------------------------------------------------------
-
-      - name: Setup upterm session
-        uses: owenthereal/action-upterm@v2
-        with:
-          limit-access-to-actor: true
- 
-
       - name: Install tools
         run: |
           git clone https://github.com/ltsdw/gofile-downloader
           git clone https://github.com/whyshhnuv/lpunpack-lpmake-mirror
           cd  lpunpack-lpmake-mirror
           bash install.sh
+      - name: Setup upterm session
+        uses: owenthereal/action-upterm@v2
+        with:
+          limit-access-to-actor: true
+ 
+
+
           
       - name: Upload Artifacts
         if: always()
