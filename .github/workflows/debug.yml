@@ -92,6 +92,13 @@ jobs:
           limit-access-to-actor: true
  
 
+      - name: Install tools
+        run: |
+          git clone https://github.com/ltsdw/gofile-downloader
+          git clone https://github.com/whyshhnuv/lpunpack-lpmake-mirror
+          cd  lpunpack-lpmake-mirror
+          bash install.sh
+          
       - name: Upload Artifacts
         if: always()
         uses: actions/upload-artifact@v4
