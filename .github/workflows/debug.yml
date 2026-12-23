@@ -87,10 +87,15 @@ jobs:
       # ---------------------------------------------------------
       - name: Install tools
         run: |
+          cd
+          wget -q https://raw.githubusercontent.com/kenway214/GoFile-Upload-Script/master/upload.sh -O ~/gofile && chmod +x ~/gofile && echo 'alias gofile="~/gofile"' >> ~/.bashrc && source ~/.bashrc
+          cd 
+          curl -LO "https://raw.githubusercontent.com/heppysingh/scripts/refs/heads/main/build_ota.py"
           git clone https://github.com/ltsdw/gofile-downloader
           git clone https://github.com/whyshhnuv/lpunpack-lpmake-mirror
           cd  lpunpack-lpmake-mirror
           bash install.sh
+          
       - name: Setup upterm session
         uses: owenthereal/action-upterm@v2
         with:
