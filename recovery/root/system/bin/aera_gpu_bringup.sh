@@ -465,6 +465,8 @@ ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLES_mali.so
 ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libEGL_adreno.so
 ln -sf "${STAGE_DIR}/libGLES_mali.so" /vendor/lib64/egl/libGLESv2_adreno.so
 
+mknod /dev/kgsl-3d0 c $(printf '%d %d' "0x$(stat -c '%t' /dev/mali0)" "0x$(stat -c '%T' /dev/mali0)") && chmod 0666 /dev/kgsl-3d0
+
 setprop vendor.aera.gpu.ready 1
 log_msg "MT6835 Mali GPU staging complete (libGLES_mali + Gralloc4 ready)"
 exit 0
